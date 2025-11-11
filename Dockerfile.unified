@@ -32,10 +32,16 @@ RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/aws
     aws --version
 
 # ----------------------------------------------------------
-# Install Azure CLI
+# Install Azure CLI (manual stable method for slim images)
 # ----------------------------------------------------------
-RUN curl -sL https://aka.ms/InstallAzureCLIDeb | bash && \
-    az version
+RUN apt-get update && apt-get install -y ca-certificates curl apt-transport-https lsb-release gnupg && \
+    mkdir -p /etc/apt/keyrings && \
+    curl -sLS https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /etc/apt/keyrings/microsoft.gpg && \
+    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ $(lsb_release -cs) main" \
+    | tee /etc/apt/sources.list.d/azure-cli.list && \
+    apt-get update && apt-get install -y azure-cli && \
+    az version && \
+    rm -rf /var/lib/apt/lists/*
 
 # ----------------------------------------------------------
 # Install Google Cloud SDK

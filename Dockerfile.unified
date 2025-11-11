@@ -18,8 +18,7 @@ ARG GIT_TOKEN
 # Install base dependencies
 # ----------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget curl unzip gnupg ca-certificates apt-transport-https jq git software-properties-common \
-    libicu72 libunwind8 libssl3 libcurl4 && \
+    wget curl unzip gnupg ca-certificates apt-transport-https jq git software-properties-common lsb-release && \
     rm -rf /var/lib/apt/lists/*
 
 # ----------------------------------------------------------
@@ -28,6 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip" && \
     unzip /tmp/awscliv2.zip -d /tmp && \
     /tmp/aws/install && \
+    ln -sf /usr/local/bin/aws /usr/bin/aws && \
     rm -rf /tmp/aws /tmp/awscliv2.zip && \
     aws --version
 
@@ -40,6 +40,7 @@ RUN apt-get update && apt-get install -y ca-certificates curl apt-transport-http
     echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ $(lsb_release -cs) main" \
     | tee /etc/apt/sources.list.d/azure-cli.list && \
     apt-get update && apt-get install -y azure-cli && \
+    ln -sf /usr/bin/az /usr/local/bin/az && \
     az version && \
     rm -rf /var/lib/apt/lists/*
 
@@ -51,8 +52,9 @@ RUN echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.
     curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
     | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
     apt-get update && apt-get install -y google-cloud-cli && \
-    rm -rf /var/lib/apt/lists/* && \
-    gcloud version
+    ln -sf /usr/bin/gcloud /usr/local/bin/gcloud && \
+    gcloud version && \
+    rm -rf /var/lib/apt/lists/*
 
 # ----------------------------------------------------------
 # Install PowerShell (used by M365 checks)
@@ -62,6 +64,7 @@ RUN ARCH=$(uname -m) && \
     mkdir -p /opt/microsoft/powershell/7 && \
     tar zxf /tmp/pwsh.tar.gz -C /opt/microsoft/powershell/7 && \
     ln -s /opt/microsoft/powershell/7/pwsh /usr/bin/pwsh && \
+    pwsh --version && \
     rm /tmp/pwsh.tar.gz
 
 # ----------------------------------------------------------
@@ -70,14 +73,11 @@ RUN ARCH=$(uname -m) && \
 RUN addgroup --gid 1000 prowler && \
     adduser --uid 1000 --gid 1000 --disabled-password --gecos "" prowler
 
-USER prowler
-WORKDIR /home/prowler
-
 # ----------------------------------------------------------
-# Clone from your private GitHub repo
+# Clone Prowler from your private GitHub repo
 # ----------------------------------------------------------
-# To build with access to private repo:
-# docker build --build-arg GIT_TOKEN=<your_personal_access_token> -t lokeshtk/securecloud:latest -f Dockerfile.unified .
+# To build with private access:
+# docker build --build-arg GIT_TOKEN=<token> -t lokeshtk/securecloud:latest -f Dockerfile.unified .
 RUN if [ -n "$GIT_TOKEN" ]; then \
       git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /home/prowler/prowler; \
     else \
@@ -85,8 +85,10 @@ RUN if [ -n "$GIT_TOKEN" ]; then \
     fi
 
 # ----------------------------------------------------------
-# Configure environment
+# Switch user & environment
 # ----------------------------------------------------------
+USER prowler
+WORKDIR /home/prowler
 ENV HOME=/home/prowler
 ENV PATH="$HOME/.local/bin:$PATH"
 
@@ -100,7 +102,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     rm -rf ~/.cache/pip
 
 # ----------------------------------------------------------
-# Verify tools
+# Verify all CLIs
 # ----------------------------------------------------------
 RUN echo "🔒 SecureCloud Environment Verification:" && \
     aws --version && \
@@ -113,4 +115,4 @@ RUN echo "🔒 SecureCloud Environment Verification:" && \
 # ----------------------------------------------------------
 # Entrypoint
 # ----------------------------------------------------------
-ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Prowler Loaded ✅'; poetry run prowler \"$@\"", "--"]
+ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Environment Ready ✅'; poetry run prowler \"$@\"", "--"]

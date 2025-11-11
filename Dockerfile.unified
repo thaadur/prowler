@@ -7,7 +7,7 @@ FROM python:3.12.11-slim-bookworm AS build
 
 LABEL maintainer="SecureCloud <SecureCloud_PWN>"
 LABEL org.opencontainers.image.source="https://github.com/thaadur/prowler"
-LABEL description="SecureCloud - Unified Cloud Security Scanner with Prowler and AWS CLI"
+LABEL description="SecureCloud by lokeshtk - Unified Cloud Security Scanner (Prowler + AWS CLI)"
 
 ARG POWERSHELL_VERSION=7.5.0
 ARG GIT_USER=thaadur
@@ -57,7 +57,7 @@ WORKDIR /home/prowler
 # Clone from your private GitHub repo
 # ----------------------------------------------------------
 # If your repo is private, build with:
-# docker build --build-arg GIT_TOKEN=<your_pat> -f Dockerfile.unified -t securecloud:latest .
+# docker build --build-arg GIT_TOKEN=<your_pat> -f Dockerfile.unified -t lokeshtk/securecloud:latest .
 RUN if [ -n "$GIT_TOKEN" ]; then \
       git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /home/prowler/prowler; \
     else \
@@ -87,4 +87,4 @@ RUN poetry --version && poetry run prowler --version
 # ----------------------------------------------------------
 # Entrypoint (with SecureCloud banner)
 # ----------------------------------------------------------
-ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud Prowler Loaded ✅'; poetry run prowler \"$@\"", "--"]
+ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Prowler Loaded ✅'; poetry run prowler \"$@\"", "--"]

@@ -114,3 +114,12 @@ ENV PATH="/usr/local/bin:/usr/bin:/opt/microsoft/powershell/7:${PATH}"
 # Entrypoint
 # ----------------------------------------------------------
 ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Environment Ready ✅'; poetry run prowler \"$@\"", "--"]
+
+# ----------------------------------------------------------
+# Final PATH correction (ensures az, gcloud, pwsh visible)
+# ----------------------------------------------------------
+ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# Optional: fallback interactive shell when no args passed
+CMD [ "bash" ]
+

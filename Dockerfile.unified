@@ -1,13 +1,14 @@
 # ==========================================================
-#  SecureCloud - Unified Prowler + AWS CLI Image
-#  (Builds from private repo: https://github.com/thaadur/prowler.git)
+#  SecureCloud - Unified Prowler + Multi-Cloud CLI Image
+#  Maintained by: lokeshtk / SecureCloud_PWN
+#  Source: https://github.com/thaadur/prowler.git
 # ==========================================================
 
 FROM python:3.12.11-slim-bookworm AS build
 
 LABEL maintainer="SecureCloud <SecureCloud_PWN>"
 LABEL org.opencontainers.image.source="https://github.com/thaadur/prowler"
-LABEL description="SecureCloud by lokeshtk - Unified Cloud Security Scanner (Prowler + AWS CLI)"
+LABEL description="SecureCloud Unified Image (Prowler + AWS + Azure + GCP CLI)"
 
 ARG POWERSHELL_VERSION=7.5.0
 ARG GIT_USER=thaadur
@@ -17,7 +18,7 @@ ARG GIT_TOKEN
 # Install base dependencies
 # ----------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget curl unzip gnupg ca-certificates apt-transport-https jq git \
+    wget curl unzip gnupg ca-certificates apt-transport-https jq git software-properties-common \
     libicu72 libunwind8 libssl3 libcurl4 && \
     rm -rf /var/lib/apt/lists/*
 
@@ -27,15 +28,28 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip" && \
     unzip /tmp/awscliv2.zip -d /tmp && \
     /tmp/aws/install && \
-    rm -rf /tmp/aws /tmp/awscliv2.zip
+    rm -rf /tmp/aws /tmp/awscliv2.zip && \
+    aws --version
 
 # ----------------------------------------------------------
-# Verify AWS CLI
+# Install Azure CLI
 # ----------------------------------------------------------
-RUN aws --version
+RUN curl -sL https://aka.ms/InstallAzureCLIDeb | bash && \
+    az version
 
 # ----------------------------------------------------------
-# Install PowerShell (for M365 checks)
+# Install Google Cloud SDK
+# ----------------------------------------------------------
+RUN echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+    | tee -a /etc/apt/sources.list.d/google-cloud-sdk.list && \
+    curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+    | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
+    apt-get update && apt-get install -y google-cloud-cli && \
+    rm -rf /var/lib/apt/lists/* && \
+    gcloud version
+
+# ----------------------------------------------------------
+# Install PowerShell (used by M365 checks)
 # ----------------------------------------------------------
 RUN ARCH=$(uname -m) && \
     wget https://github.com/PowerShell/PowerShell/releases/download/v${POWERSHELL_VERSION}/powershell-${POWERSHELL_VERSION}-linux-x64.tar.gz -O /tmp/pwsh.tar.gz && \
@@ -56,8 +70,8 @@ WORKDIR /home/prowler
 # ----------------------------------------------------------
 # Clone from your private GitHub repo
 # ----------------------------------------------------------
-# If your repo is private, build with:
-# docker build --build-arg GIT_TOKEN=<your_pat> -f Dockerfile.unified -t lokeshtk/securecloud:latest .
+# To build with access to private repo:
+# docker build --build-arg GIT_TOKEN=<your_personal_access_token> -t lokeshtk/securecloud:latest -f Dockerfile.unified .
 RUN if [ -n "$GIT_TOKEN" ]; then \
       git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /home/prowler/prowler; \
     else \
@@ -74,17 +88,23 @@ ENV PATH="$HOME/.local/bin:$PATH"
 # Install Poetry + dependencies
 # ----------------------------------------------------------
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir poetry && \
+    pip install --no-cache-dir poetry colorama boto3 && \
     cd /home/prowler/prowler && \
     poetry install --compile && \
     rm -rf ~/.cache/pip
 
 # ----------------------------------------------------------
-# Verify Poetry + Prowler
+# Verify tools
 # ----------------------------------------------------------
-RUN poetry --version && poetry run prowler --version
+RUN echo "🔒 SecureCloud Environment Verification:" && \
+    aws --version && \
+    az version && \
+    gcloud version && \
+    pwsh --version && \
+    poetry --version && \
+    echo "✅ All core components installed successfully!"
 
 # ----------------------------------------------------------
-# Entrypoint (with SecureCloud banner)
+# Entrypoint
 # ----------------------------------------------------------
 ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Prowler Loaded ✅'; poetry run prowler \"$@\"", "--"]

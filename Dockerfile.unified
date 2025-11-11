@@ -1,16 +1,14 @@
 # ==========================================================
-#  SecureCloud - Unified Prowler + Multi-Cloud CLI Image
+#  SecureCloud - Prowler + AWS CLI Base Image (Stable)
 #  Maintained by: lokeshtk / SecureCloud_PWN
-#  Source: https://github.com/thaadur/prowler.git
 # ==========================================================
 
 FROM python:3.12.11-slim-bookworm AS build
 
 LABEL maintainer="SecureCloud <SecureCloud_PWN>"
 LABEL org.opencontainers.image.source="https://github.com/thaadur/prowler"
-LABEL description="SecureCloud Unified Image (Prowler + AWS + Azure + GCP CLI)"
+LABEL description="SecureCloud Base Image with AWS CLI and Prowler"
 
-ARG POWERSHELL_VERSION=7.5.0
 ARG GIT_USER=thaadur
 ARG GIT_TOKEN
 
@@ -18,7 +16,7 @@ ARG GIT_TOKEN
 # Install base dependencies
 # ----------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    wget curl unzip gnupg ca-certificates apt-transport-https jq git software-properties-common lsb-release && \
+    wget curl unzip gnupg ca-certificates jq git && \
     rm -rf /var/lib/apt/lists/*
 
 # ----------------------------------------------------------
@@ -32,49 +30,13 @@ RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/aws
     aws --version
 
 # ----------------------------------------------------------
-# Install Azure CLI (manual stable method for slim images)
-# ----------------------------------------------------------
-RUN apt-get update && apt-get install -y ca-certificates curl apt-transport-https lsb-release gnupg && \
-    mkdir -p /etc/apt/keyrings && \
-    curl -sLS https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /etc/apt/keyrings/microsoft.gpg && \
-    echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ $(lsb_release -cs) main" \
-    | tee /etc/apt/sources.list.d/azure-cli.list && \
-    apt-get update && apt-get install -y azure-cli && \
-    ln -sf /usr/bin/az /usr/local/bin/az && \
-    az version && \
-    rm -rf /var/lib/apt/lists/*
-
-# ----------------------------------------------------------
-# Install Google Cloud SDK
-# ----------------------------------------------------------
-RUN echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
-    | tee -a /etc/apt/sources.list.d/google-cloud-sdk.list && \
-    curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
-    | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
-    apt-get update && apt-get install -y google-cloud-cli && \
-    ln -sf /usr/bin/gcloud /usr/local/bin/gcloud && \
-    gcloud version && \
-    rm -rf /var/lib/apt/lists/*
-
-# ----------------------------------------------------------
-# Install PowerShell (used by M365 checks)
-# ----------------------------------------------------------
-RUN ARCH=$(uname -m) && \
-    wget https://github.com/PowerShell/PowerShell/releases/download/v${POWERSHELL_VERSION}/powershell-${POWERSHELL_VERSION}-linux-x64.tar.gz -O /tmp/pwsh.tar.gz && \
-    mkdir -p /opt/microsoft/powershell/7 && \
-    tar zxf /tmp/pwsh.tar.gz -C /opt/microsoft/powershell/7 && \
-    ln -s /opt/microsoft/powershell/7/pwsh /usr/bin/pwsh && \
-    pwsh --version && \
-    rm /tmp/pwsh.tar.gz
-
-# ----------------------------------------------------------
 # Add prowler user
 # ----------------------------------------------------------
 RUN addgroup --gid 1000 prowler && \
     adduser --uid 1000 --gid 1000 --disabled-password --gecos "" prowler
 
 # ----------------------------------------------------------
-# Clone Prowler from your private GitHub repo
+# Clone Prowler from your GitHub repo
 # ----------------------------------------------------------
 RUN if [ -n "$GIT_TOKEN" ]; then \
       git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /opt/prowler; \
@@ -92,34 +54,22 @@ RUN pip install --no-cache-dir --upgrade pip && \
     rm -rf ~/.cache/pip
 
 # ----------------------------------------------------------
-# Verify all CLIs before switching user
+# Verify AWS CLI + Poetry + Prowler
 # ----------------------------------------------------------
-RUN echo "🔒 SecureCloud Environment Verification:" && \
+RUN echo "🔒 SecureCloud AWS Base Environment Verification:" && \
     aws --version && \
-    az version && \
-    gcloud version && \
-    pwsh --version && \
     poetry --version && \
-    echo "✅ All core components installed successfully!"
+    echo "✅ AWS CLI and Prowler setup complete!"
 
 # ----------------------------------------------------------
-# Switch to prowler user & set PATH
+# Switch to prowler user
 # ----------------------------------------------------------
 USER prowler
 WORKDIR /home/prowler
 ENV HOME=/home/prowler
-ENV PATH="/usr/local/bin:/usr/bin:/opt/microsoft/powershell/7:${PATH}"
+ENV PATH="/usr/local/bin:/usr/bin:/opt/prowler:${PATH}"
 
 # ----------------------------------------------------------
 # Entrypoint
 # ----------------------------------------------------------
-ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud (lokeshtk) Environment Ready ✅'; poetry run prowler \"$@\"", "--"]
-
-# ----------------------------------------------------------
-# Final PATH correction (ensures az, gcloud, pwsh visible)
-# ----------------------------------------------------------
-ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-
-# Optional: fallback interactive shell when no args passed
-CMD [ "bash" ]
-
+ENTRYPOINT ["bash", "-c", "echo '🔒 SecureCloud AWS Environment Ready ✅'; poetry run prowler \"$@\"", "--"]

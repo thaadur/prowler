@@ -1,0 +1,80 @@
+# ==========================================================
+# Unified Prowler + AWS CLI Image
+# (ready for Azure & GCP CLI additions later)
+# ==========================================================
+
+FROM python:3.12.11-slim-bookworm AS build
+
+LABEL maintainer="https://github.com/prowler-cloud/prowler"
+LABEL org.opencontainers.image.source="https://github.com/prowler-cloud/prowler"
+
+ARG POWERSHELL_VERSION=7.5.0
+ARG AZURE_CLI_VERSION=2.67.0
+ARG GCP_SDK_VERSION=471.0.0
+
+# ---- Install base dependencies ----
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    wget curl unzip gnupg ca-certificates apt-transport-https jq git \
+    libicu72 libunwind8 libssl3 libcurl4 && \
+    rm -rf /var/lib/apt/lists/*
+
+# ---- Install AWS CLI v2 (as root) ----
+RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "/tmp/awscliv2.zip" && \
+    unzip /tmp/awscliv2.zip -d /tmp && \
+    /tmp/aws/install && \
+    rm -rf /tmp/aws /tmp/awscliv2.zip
+
+# ---- Verify AWS CLI ----
+RUN aws --version
+
+# ---- (Optional) Install PowerShell (used by M365 checks) ----
+RUN ARCH=$(uname -m) && \
+    wget https://github.com/PowerShell/PowerShell/releases/download/v${POWERSHELL_VERSION}/powershell-${POWERSHELL_VERSION}-linux-x64.tar.gz -O /tmp/pwsh.tar.gz && \
+    mkdir -p /opt/microsoft/powershell/7 && \
+    tar zxf /tmp/pwsh.tar.gz -C /opt/microsoft/powershell/7 && \
+    ln -s /opt/microsoft/powershell/7/pwsh /usr/bin/pwsh && \
+    rm /tmp/pwsh.tar.gz
+
+# ---- (Optional) Install Azure CLI ----
+# RUN curl -sL https://aka.ms/InstallAzureCLIDeb | bash && az version
+
+# ---- (Optional) Install Google Cloud SDK ----
+# RUN wget -q https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-${GCP_SDK_VERSION}-linux-x86_64.tar.gz -O /tmp/gcloud.tar.gz && \
+#     mkdir -p /opt/gcloud && \
+#     tar -xzf /tmp/gcloud.tar.gz -C /opt/gcloud && \
+#     /opt/gcloud/google-cloud-sdk/install.sh --quiet && \
+#     ln -s /opt/gcloud/google-cloud-sdk/bin/gcloud /usr/local/bin/gcloud && \
+#     rm /tmp/gcloud.tar.gz && \
+#     gcloud version
+
+# ---- Add prowler user ----
+RUN addgroup --gid 1000 prowler && \
+    adduser --uid 1000 --gid 1000 --disabled-password --gecos "" prowler
+
+# ---- Copy Prowler source code ----
+COPY prowler/  /home/prowler/prowler/
+COPY dashboard/ /home/prowler/dashboard/
+COPY pyproject.toml /home/prowler/
+COPY README.md /home/prowler/
+COPY prowler/providers/m365/lib/powershell/m365_powershell.py /home/prowler/prowler/providers/m365/lib/powershell/m365_powershell.py
+
+# ---- Switch to prowler user ----
+USER prowler
+WORKDIR /home/prowler
+
+# ---- Configure environment ----
+ENV HOME=/home/prowler
+ENV PATH="$HOME/.local/bin:$PATH"
+
+# ---- Install Poetry + dependencies ----
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir poetry && \
+    export PATH="$HOME/.local/bin:$PATH" && \
+    poetry install --compile && \
+    rm -rf ~/.cache/pip
+
+# ---- Verify Poetry + Prowler ----
+RUN poetry --version && poetry run prowler --version
+
+# ---- Default entrypoint ----
+ENTRYPOINT ["poetry", "run", "prowler"]

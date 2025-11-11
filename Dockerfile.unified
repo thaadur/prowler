@@ -76,33 +76,23 @@ RUN addgroup --gid 1000 prowler && \
 # ----------------------------------------------------------
 # Clone Prowler from your private GitHub repo
 # ----------------------------------------------------------
-# To build with private access:
-# docker build --build-arg GIT_TOKEN=<token> -t lokeshtk/securecloud:latest -f Dockerfile.unified .
 RUN if [ -n "$GIT_TOKEN" ]; then \
-      git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /home/prowler/prowler; \
+      git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/${GIT_USER}/prowler.git /opt/prowler; \
     else \
-      git clone https://github.com/${GIT_USER}/prowler.git /home/prowler/prowler; \
+      git clone https://github.com/${GIT_USER}/prowler.git /opt/prowler; \
     fi
 
 # ----------------------------------------------------------
-# Switch user & environment
+# Install Poetry + dependencies (as root)
 # ----------------------------------------------------------
-USER prowler
-WORKDIR /home/prowler
-ENV HOME=/home/prowler
-ENV PATH="$HOME/.local/bin:$PATH"
-
-# ----------------------------------------------------------
-# Install Poetry + dependencies
-# ----------------------------------------------------------
+WORKDIR /opt/prowler
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir poetry colorama boto3 && \
-    cd /home/prowler/prowler && \
     poetry install --compile && \
     rm -rf ~/.cache/pip
 
 # ----------------------------------------------------------
-# Verify all CLIs
+# Verify all CLIs before switching user
 # ----------------------------------------------------------
 RUN echo "🔒 SecureCloud Environment Verification:" && \
     aws --version && \
@@ -111,6 +101,14 @@ RUN echo "🔒 SecureCloud Environment Verification:" && \
     pwsh --version && \
     poetry --version && \
     echo "✅ All core components installed successfully!"
+
+# ----------------------------------------------------------
+# Switch to prowler user & set PATH
+# ----------------------------------------------------------
+USER prowler
+WORKDIR /home/prowler
+ENV HOME=/home/prowler
+ENV PATH="/usr/local/bin:/usr/bin:/opt/microsoft/powershell/7:${PATH}"
 
 # ----------------------------------------------------------
 # Entrypoint

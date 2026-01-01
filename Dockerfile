@@ -3,7 +3,7 @@
 #  Maintained by: lokeshtk / SecureCloud_PWN
 # ==========================================================
 
-FROM python:3.12.11-slim-bookworm AS build
+FROM python:3.14.2-slim-bookworm AS build
 
 LABEL maintainer="SecureCloud <SecureCloud_PWN>"
 LABEL org.opencontainers.image.source="https://github.com/thaadur/prowler"
